@@ -11,18 +11,23 @@ class ParkingFeeApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      debugShowCheckedModeBanner: false,
       title: 'Parking Fee Estimator',
+      debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(
           seedColor: Colors.indigo,
         ),
+        scaffoldBackgroundColor: const Color(0xFFF5F6FA),
       ),
       home: const ParkingHomePage(),
     );
   }
 }
+
+// ==========================================
+// PAGE 1: PARKING DETAILS
+// ==========================================
 
 class ParkingHomePage extends StatefulWidget {
   const ParkingHomePage({super.key});
@@ -32,17 +37,12 @@ class ParkingHomePage extends StatefulWidget {
       _ParkingHomePageState();
 }
 
-class _ParkingHomePageState
-    extends State<ParkingHomePage> {
-
+class _ParkingHomePageState extends State<ParkingHomePage> {
   TimeOfDay? arrivalTime;
   TimeOfDay? departureTime;
 
   final TextEditingController rateController =
-      TextEditingController();
-
-  double? totalFee;
-  int? totalMinutes;
+      TextEditingController(text: '2.00');
 
   String? errorMessage;
 
@@ -52,46 +52,39 @@ class _ParkingHomePageState
     super.dispose();
   }
 
-  // Select arrival or departure time
   Future<void> selectTime(bool isArrival) async {
-    final selectedTime = await showTimePicker(
+    final selected = await showTimePicker(
       context: context,
       initialTime: isArrival
           ? (arrivalTime ?? TimeOfDay.now())
           : (departureTime ?? TimeOfDay.now()),
     );
 
-    if (selectedTime != null) {
+    if (selected != null) {
       setState(() {
         if (isArrival) {
-          arrivalTime = selectedTime;
+          arrivalTime = selected;
         } else {
-          departureTime = selectedTime;
+          departureTime = selected;
         }
-
-        totalFee = null;
-        totalMinutes = null;
         errorMessage = null;
       });
     }
   }
 
-  // Convert TimeOfDay to minutes
   int convertToMinutes(TimeOfDay time) {
     return time.hour * 60 + time.minute;
   }
 
-  // Calculate parking fee
   void calculateFee() {
     setState(() {
-      totalFee = null;
-      totalMinutes = null;
       errorMessage = null;
     });
 
     if (arrivalTime == null || departureTime == null) {
       setState(() {
-        errorMessage = 'Please select arrival and departure times.';
+        errorMessage =
+            'Please select arrival and departure times.';
       });
       return;
     }
@@ -100,93 +93,116 @@ class _ParkingHomePageState
 
     if (rate == null || rate <= 0) {
       setState(() {
-        errorMessage = 'Please enter a valid hourly rate greater than zero.';
+        errorMessage =
+            'Please enter a valid hourly rate greater than zero.';
       });
       return;
     }
 
-    int arrival = convertToMinutes(arrivalTime!);
-    int departure = convertToMinutes(departureTime!);
+    final arrival = convertToMinutes(arrivalTime!);
+    var departure = convertToMinutes(departureTime!);
 
-    // If departure is earlier, parking continues the next day
+    // Support overnight parking.
     if (departure < arrival) {
       departure += 24 * 60;
     }
 
-    int duration = departure - arrival;
+    final duration = departure - arrival;
 
     if (duration <= 0) {
       setState(() {
-        errorMessage = 'Parking duration must be greater than zero.';
+        errorMessage =
+            'Parking duration must be greater than zero.';
       });
       return;
     }
 
-    // Convert minutes into hours
-    double hours = duration / 60.0;
+    final hours = duration / 60.0;
+    final totalFee = hours * rate;
 
-    // Calculate total parking fee
-    double fee = hours * rate;
-
-    setState(() {
-      totalMinutes = duration;
-      totalFee = fee;
-    });
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ParkingSummaryPage(
+          arrivalTime: arrivalTime!,
+          departureTime: departureTime!,
+          duration: duration,
+          hourlyRate: rate,
+          totalFee: totalFee,
+          onNewCalculation: resetForm,
+        ),
+      ),
+    );
   }
 
-  // Format duration
-  String get formattedDuration {
-    if (totalMinutes == null) return '';
-
-    int hours = totalMinutes! ~/ 60;
-    int minutes = totalMinutes! % 60;
-
-    if (hours == 0) {
-      return '$minutes minutes';
-    }
-
-    if (minutes == 0) {
-      return '$hours hours';
-    }
-
-    return '$hours hours and $minutes minutes';
-  }
-
-  // Reset all fields
+  // Reset all fields for a new calculation.
   void resetForm() {
     setState(() {
       arrivalTime = null;
       departureTime = null;
-      rateController.clear();
-      totalFee = null;
-      totalMinutes = null;
+      rateController.text = '2.00';
       errorMessage = null;
     });
+  }
+
+  Widget timeField(
+    String label,
+    TimeOfDay? time,
+    bool isArrival,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            fontWeight: FontWeight.w600,
+            fontSize: 15,
+          ),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: () => selectTime(isArrival),
+            icon: const Icon(Icons.access_time),
+            label: Text(
+              time == null
+                  ? 'Select $label'
+                  : time.format(context),
+            ),
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(
+                vertical: 17,
+              ),
+              alignment: Alignment.centerLeft,
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF4F6FA),
-
       appBar: AppBar(
         title: const Text(
           'Parking Fee Estimator',
           style: TextStyle(
-            fontWeight: FontWeight.bold,
             color: Colors.white,
+            fontWeight: FontWeight.bold,
           ),
         ),
         centerTitle: true,
         backgroundColor: Colors.indigo,
       ),
-
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
-
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            const SizedBox(height: 10),
 
             const Icon(
               Icons.local_parking,
@@ -205,19 +221,16 @@ class _ParkingHomePageState
               ),
             ),
 
-            const SizedBox(height: 25),
+            const SizedBox(height: 30),
 
-            // Parking details card
             Card(
-              elevation: 2,
-              color: Colors.white,
+              elevation: 3,
               child: Padding(
-                padding: const EdgeInsets.all(20),
-
+                padding: const EdgeInsets.all(18),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment:
+                      CrossAxisAlignment.start,
                   children: [
-
                     const Text(
                       'Parking Details',
                       style: TextStyle(
@@ -226,55 +239,29 @@ class _ParkingHomePageState
                       ),
                     ),
 
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 22),
 
-                    const Text(
+                    timeField(
                       'Arrival Time',
-                      style: TextStyle(fontWeight: FontWeight.w600),
-                    ),
-
-                    const SizedBox(height: 8),
-
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: () => selectTime(true),
-                        icon: const Icon(Icons.access_time),
-                        label: Text(
-                          arrivalTime == null
-                              ? 'Select Arrival Time'
-                              : arrivalTime!.format(context),
-                        ),
-                      ),
+                      arrivalTime,
+                      true,
                     ),
 
                     const SizedBox(height: 20),
 
-                    const Text(
+                    timeField(
                       'Departure Time',
-                      style: TextStyle(fontWeight: FontWeight.w600),
-                    ),
-
-                    const SizedBox(height: 8),
-
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: () => selectTime(false),
-                        icon: const Icon(Icons.access_time),
-                        label: Text(
-                          departureTime == null
-                              ? 'Select Departure Time'
-                              : departureTime!.format(context),
-                        ),
-                      ),
+                      departureTime,
+                      false,
                     ),
 
                     const SizedBox(height: 20),
 
                     const Text(
                       'Hourly Parking Rate (\$)',
-                      style: TextStyle(fontWeight: FontWeight.w600),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
 
                     const SizedBox(height: 8),
@@ -285,42 +272,48 @@ class _ParkingHomePageState
                           const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
-                      decoration: InputDecoration(
+                      decoration: const InputDecoration(
+                        prefixText: '\$ ',
                         hintText: 'Enter rate per hour',
-                        prefixIcon: const Icon(Icons.attach_money),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
+                        border: OutlineInputBorder(),
                       ),
-                      onChanged: (_) {
-                        setState(() {
-                          totalFee = null;
-                          totalMinutes = null;
-                          errorMessage = null;
-                        });
-                      },
                     ),
 
-                    const SizedBox(height: 25),
+                    const SizedBox(height: 20),
 
-                    // Calculate button
+                    if (errorMessage != null)
+                      Padding(
+                        padding: const EdgeInsets.only(
+                          bottom: 15,
+                        ),
+                        child: Text(
+                          errorMessage!,
+                          style: const TextStyle(
+                            color: Colors.red,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+
                     SizedBox(
                       width: double.infinity,
-                      height: 52,
-                      child: FilledButton.icon(
+                      child: ElevatedButton.icon(
                         onPressed: calculateFee,
                         icon: const Icon(Icons.calculate),
-                        label: const Text(
-                          'Calculate Fee',
-                          style: TextStyle(fontSize: 16),
+                        label: const Text('Calculate Fee'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.indigo,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 17,
+                          ),
                         ),
                       ),
                     ),
 
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
 
-                    SizedBox(
-                      width: double.infinity,
+                    Center(
                       child: TextButton.icon(
                         onPressed: resetForm,
                         icon: const Icon(Icons.refresh),
@@ -334,103 +327,224 @@ class _ParkingHomePageState
 
             const SizedBox(height: 20),
 
-            // Error message
-            if (errorMessage != null)
-              Card(
-                color: Colors.red.shade50,
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Text(
-                    errorMessage!,
-                    style: const TextStyle(
-                      color: Colors.red,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
+            const Text(
+              'Page 1: Parking Details',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.grey),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ==========================================
+// PAGE 2: PARKING SUMMARY
+// ==========================================
+
+class ParkingSummaryPage extends StatelessWidget {
+  final TimeOfDay arrivalTime;
+  final TimeOfDay departureTime;
+  final int duration;
+  final double hourlyRate;
+  final double totalFee;
+
+  // Callback to reset Page 1.
+  final VoidCallback onNewCalculation;
+
+  const ParkingSummaryPage({
+    super.key,
+    required this.arrivalTime,
+    required this.departureTime,
+    required this.duration,
+    required this.hourlyRate,
+    required this.totalFee,
+    required this.onNewCalculation,
+  });
+
+  String get formattedDuration {
+    final hours = duration ~/ 60;
+    final minutes = duration % 60;
+
+    if (minutes == 0) {
+      return '$hours hours';
+    }
+
+    return '$hours hours $minutes minutes';
+  }
+
+  Widget summaryRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(fontSize: 15),
+            ),
+          ),
+          Text(
+            value,
+            style: const TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 15,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text(
+          'Parking Summary',
+          style: TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        centerTitle: true,
+        backgroundColor: Colors.indigo,
+        foregroundColor: Colors.white,
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 20),
+
+            const Icon(
+              Icons.receipt_long,
+              size: 75,
+              color: Colors.indigo,
+            ),
+
+            const SizedBox(height: 15),
+
+            const Text(
+              'Parking Summary',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 23,
+                fontWeight: FontWeight.bold,
               ),
-
-            // Parking result
-            if (totalFee != null)
-              Card(
-                elevation: 3,
-                color: Colors.indigo.shade50,
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-
-                  child: Column(
-                    children: [
-
-                      const Icon(
-                        Icons.receipt_long,
-                        color: Colors.indigo,
-                        size: 40,
-                      ),
-
-                      const SizedBox(height: 10),
-
-                      const Text(
-                        'Parking Summary',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-
-                      const Divider(height: 30),
-
-                      Row(
-                        mainAxisAlignment:
-                            MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text('Parking Duration'),
-                          Text(
-                            formattedDuration,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-
-                      const SizedBox(height: 18),
-
-                      const Text(
-                        'Total Parking Fee',
-                        style: TextStyle(fontSize: 16),
-                      ),
-
-                      const SizedBox(height: 8),
-
-                      Text(
-                        '\$${totalFee!.toStringAsFixed(2)}',
-                        style: const TextStyle(
-                          fontSize: 34,
-                          color: Colors.indigo,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-
-                      const SizedBox(height: 5),
-
-                      const Text(
-                        'Estimated parking cost',
-                        style: TextStyle(color: Colors.black54),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+            ),
 
             const SizedBox(height: 25),
 
-            const Text(
-              'Parking Fee Estimator | Flutter Project',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Colors.grey,
-                fontSize: 12,
+            Card(
+              elevation: 4,
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  children: [
+                    summaryRow(
+                      'Arrival Time',
+                      arrivalTime.format(context),
+                    ),
+
+                    const Divider(),
+
+                    summaryRow(
+                      'Departure Time',
+                      departureTime.format(context),
+                    ),
+
+                    const Divider(),
+
+                    summaryRow(
+                      'Parking Duration',
+                      formattedDuration,
+                    ),
+
+                    const Divider(),
+
+                    summaryRow(
+                      'Hourly Rate',
+                      '\$${hourlyRate.toStringAsFixed(2)}',
+                    ),
+
+                    const Divider(),
+
+                    const SizedBox(height: 15),
+
+                    const Text(
+                      'Total Parking Fee',
+                      style: TextStyle(fontSize: 17),
+                    ),
+
+                    const SizedBox(height: 10),
+
+                    Text(
+                      '\$${totalFee.toStringAsFixed(2)}',
+                      style: const TextStyle(
+                        fontSize: 36,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.indigo,
+                      ),
+                    ),
+
+                    const SizedBox(height: 5),
+
+                    const Text(
+                      'Estimated parking cost',
+                      style: TextStyle(
+                        color: Colors.black54,
+                      ),
+                    ),
+                  ],
+                ),
               ),
+            ),
+
+            const SizedBox(height: 25),
+
+            // Return to Page 1 without losing entered data.
+            ElevatedButton.icon(
+              onPressed: () {
+                Navigator.pop(context);
+              },
+              icon: const Icon(Icons.edit),
+              label: const Text('Back to Edit Details'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.indigo,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(
+                  vertical: 16,
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 10),
+
+            // Return to Page 1 and clear all previous data.
+            OutlinedButton.icon(
+              onPressed: () {
+                onNewCalculation();
+                Navigator.pop(context);
+              },
+              icon: const Icon(Icons.refresh),
+              label: const Text('New Calculation'),
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(
+                  vertical: 16,
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 20),
+
+            const Text(
+              'Page 2: Parking Summary',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.grey),
             ),
           ],
         ),
